@@ -57,12 +57,16 @@ final class EngineConfig {
     int gravity;                  // WindowManager gravity
     int flag;                     // Window flag (focusable/not, etc.)
     boolean enableDrag;
+    boolean enableCloseOnDrag;    // Close on drag functionality
     String positionGravity;       // "none" | "auto" | "left" | "right"
-    int notificationVisibility;   // NotificationCompat visibility (or WindowSetup’s int)
+    int notificationVisibility;   // NotificationCompat visibility (or WindowSetup's int)
     String overlayTitle;
     String overlayContent;
 
-    EngineConfig() {}
+    EngineConfig() {
+        // Set default values
+        this.enableCloseOnDrag = false; // Default to false
+    }
 }
 
 public class OverlayService extends Service implements View.OnTouchListener {
@@ -96,6 +100,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
     private int clickableFlag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
 
+    // Close target functionality
+    private CloseTargetHelper closeTargetHelper;
+    private boolean closeTargetShown = false;
+
     private Handler mAnimationHandler = new Handler();
     private float lastX, lastY;
     private int lastYPosition;
@@ -117,7 +125,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
 
             float density = instance.mResources.getDisplayMetrics().density;
             // return logical dp to match your moveOverlay/resize units
-            size.put("width",  metrics.widthPixels  / density);
+            size.put("width", metrics.widthPixels / density);
             size.put("height", metrics.heightPixels / density);
         } catch (Throwable t) {
             size.put("width", 0);
@@ -146,7 +154,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
         if (instance == null) return;
         // Loop through all the registered messengers and send the message.
         for (Map.Entry<String, BasicMessageChannel<Object>> e : instance.messengers.entrySet()) {
-            Log.d("OverlayService","send to " + e.getKey() + ": " + message);
+            Log.d("OverlayService", "send to " + e.getKey() + ": " + message);
             e.getValue().send(message);
         }
     }
@@ -156,26 +164,38 @@ public class OverlayService extends Service implements View.OnTouchListener {
         // Example mapping—adjust as needed:
         if (alignment == null) return Gravity.CENTER;
         switch (alignment) {
-            case "topLeft":         return Gravity.TOP    | Gravity.LEFT;
-            case "topRight":        return Gravity.TOP    | Gravity.RIGHT;
-            case "bottomLeft":      return Gravity.BOTTOM | Gravity.LEFT;
-            case "bottomRight":     return Gravity.BOTTOM | Gravity.RIGHT;
-            case "centerLeft":      return Gravity.CENTER | Gravity.LEFT;
-            case "centerRight":     return Gravity.CENTER | Gravity.RIGHT;
-            case "topCenter":       return Gravity.TOP    | Gravity.CENTER_HORIZONTAL;
-            case "bottomCenter":    return Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            case "topLeft":
+                return Gravity.TOP | Gravity.LEFT;
+            case "topRight":
+                return Gravity.TOP | Gravity.RIGHT;
+            case "bottomLeft":
+                return Gravity.BOTTOM | Gravity.LEFT;
+            case "bottomRight":
+                return Gravity.BOTTOM | Gravity.RIGHT;
+            case "centerLeft":
+                return Gravity.CENTER | Gravity.LEFT;
+            case "centerRight":
+                return Gravity.CENTER | Gravity.RIGHT;
+            case "topCenter":
+                return Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            case "bottomCenter":
+                return Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             case "center":
-            default:                return Gravity.CENTER;
+            default:
+                return Gravity.CENTER;
         }
     }
 
     private int mapNotificationVisibility(String vis) {
         if (vis == null) return NotificationCompat.VISIBILITY_SECRET;
         switch (vis) {
-            case "visibilityPublic":   return NotificationCompat.VISIBILITY_PUBLIC;
-            case "visibilityPrivate":  return NotificationCompat.VISIBILITY_PRIVATE;
+            case "visibilityPublic":
+                return NotificationCompat.VISIBILITY_PUBLIC;
+            case "visibilityPrivate":
+                return NotificationCompat.VISIBILITY_PRIVATE;
             case "visibilitySecret":
-            default:                   return NotificationCompat.VISIBILITY_SECRET;
+            default:
+                return NotificationCompat.VISIBILITY_SECRET;
         }
     }
 
@@ -195,15 +215,33 @@ public class OverlayService extends Service implements View.OnTouchListener {
     public void onDestroy() {
         platformViewsReady = false;
         Log.d("OverLay", "Destroying the overlay window service");
+
+        // Hide close target if shown
+        if (closeTargetHelper != null) {
+            closeTargetHelper.hideCloseTarget();
+            closeTargetHelper = null;
+        }
+        closeTargetShown = false;
+
         try {
             for (Map.Entry<String, FlutterEngine> e : engines.entrySet()) {
-                try { e.getValue().getPlatformViewsController().detach(); } catch (Throwable ignored) {}
+                try {
+                    e.getValue().getPlatformViewsController().detach();
+                } catch (Throwable ignored) {
+                }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
         if (windowManager != null) {
             for (FlutterView v : views.values()) {
-                try { windowManager.removeView(v); } catch (Throwable ignored) {}
-                try { v.detachFromFlutterEngine(); } catch (Throwable ignored) {}
+                try {
+                    windowManager.removeView(v);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    v.detachFromFlutterEngine();
+                } catch (Throwable ignored) {
+                }
             }
             windowManager = null;
         }
@@ -215,22 +253,25 @@ public class OverlayService extends Service implements View.OnTouchListener {
         NotificationManager notificationManager = (NotificationManager) getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
         notificationManager.cancel(OverlayConstants.NOTIFICATION_ID);
         instance = null;
-
-
     }
 
     public static boolean requestResize(String engineId,
                                         int width,
                                         int height,
                                         boolean enableDrag,
+                                        boolean enableCloseOnDrag, // Parameter for close functionality
                                         int durationMs,
                                         boolean anchorLeft,
                                         boolean anchorTop) {
+
         if (instance == null) return false;
         FlutterView v = instance.views.get(engineId);
         if (v == null) return false;
         // delegate to the real method; pass null for MethodChannel.Result
-        instance.resizeOverlayFor(engineId, v, width, height, enableDrag, durationMs, anchorLeft, anchorTop, null);
+        instance.resizeOverlayFor(engineId, v, width, height,
+                enableDrag, enableCloseOnDrag,
+                durationMs, anchorLeft, anchorTop, null);
+
         return true;
     }
 
@@ -246,7 +287,8 @@ public class OverlayService extends Service implements View.OnTouchListener {
         ArrayList<String> extraDartArgs = intent.getStringArrayListExtra("dartArgs");
         if (extraEngineId != null && !extraEngineId.isEmpty()) engineId = extraEngineId;
         if (extraEntrypoint != null && !extraEntrypoint.isEmpty()) entrypoint = extraEntrypoint;
-        if (extraInitialRoute != null && !extraInitialRoute.isEmpty()) initialRoute = extraInitialRoute;
+        if (extraInitialRoute != null && !extraInitialRoute.isEmpty())
+            initialRoute = extraInitialRoute;
         if (extraDartArgs != null && !extraDartArgs.isEmpty()) dartArgs = extraDartArgs;
 
         int startX = intent.getIntExtra("startX", OverlayConstants.DEFAULT_XY);
@@ -255,8 +297,14 @@ public class OverlayService extends Service implements View.OnTouchListener {
         if (isCloseWindow) {
             if (windowManager != null && views.containsKey(engineId)) {
                 FlutterView v = views.get(engineId);
-                try { windowManager.removeView(v); } catch (Throwable ignored) {}
-                try { v.detachFromFlutterEngine(); } catch (Throwable ignored) {}
+                try {
+                    windowManager.removeView(v);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    v.detachFromFlutterEngine();
+                } catch (Throwable ignored) {
+                }
                 views.remove(engineId);
                 // Remove engine/channel/messenger as well if desired
                 engines.remove(engineId);
@@ -275,21 +323,23 @@ public class OverlayService extends Service implements View.OnTouchListener {
             cfg = new EngineConfig();
             configs.put(engineId, cfg);
         }
-        int widthDp  = intent.getIntExtra("widthDp",  -1);
+        int widthDp = intent.getIntExtra("widthDp", -1);
         int heightDp = intent.getIntExtra("heightDp", -1);
         String alignment = intent.getStringExtra("alignment");
-        String flagStr   = intent.getStringExtra("flagStr");
+        String flagStr = intent.getStringExtra("flagStr");
         boolean enableDrag = intent.getBooleanExtra("enableDrag", false);
         String positionGravity = intent.getStringExtra("positionGravity");
         String overlayTitle = intent.getStringExtra("overlayTitle");
         String overlayContent = intent.getStringExtra("overlayContent");
         String notificationVisibility = intent.getStringExtra("notificationVisibility");
 
-        cfg.widthDp  = widthDp;
+        cfg.widthDp = widthDp;
         cfg.heightDp = heightDp;
-        cfg.gravity  = mapGravityFromAlignment(alignment);
-        cfg.flag     = mapFlagFromString(flagStr);
+        cfg.gravity = mapGravityFromAlignment(alignment);
+        cfg.flag = mapFlagFromString(flagStr);
         cfg.enableDrag = enableDrag;
+        // Note: enableCloseOnDrag is NOT set from showOverlay intent anymore
+        // It will only be set when resizeOverlay is called
         cfg.positionGravity = (positionGravity != null) ? positionGravity : "none";
         cfg.overlayTitle = overlayTitle;
         cfg.overlayContent = overlayContent != null ? overlayContent : "";
@@ -307,6 +357,9 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 windowManager.getDefaultDisplay().getMetrics(displaymetrics);
                 szWindow.set(displaymetrics.widthPixels, displaymetrics.heightPixels);
             }
+
+            // Initialize close target helper
+            closeTargetHelper = new CloseTargetHelper(getApplicationContext(), windowManager, szWindow);
         }
 
         // Acquire or create the FlutterEngine using provided engineId/entrypoint/route
@@ -380,13 +433,16 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 int width = call.argument("width");
                 int height = call.argument("height");
                 final boolean newEnableDrag = call.argument("enableDrag");
+                Boolean enableCloseOnDragObj = call.argument("enableCloseOnDrag"); // Get from resizeOverlay
+                final boolean newEnableCloseOnDrag = enableCloseOnDragObj != null ? enableCloseOnDragObj : false;
                 Integer duration = call.argument("duration");
                 Boolean anchorLeft = call.argument("anchorLeft");
-                Boolean anchorTop  = call.argument("anchorTop");
-                resizeOverlayFor(engineId, flutterView, width, height, newEnableDrag,
+                Boolean anchorTop = call.argument("anchorTop");
+                resizeOverlayFor(engineId, flutterView, width, height,
+                        newEnableDrag, newEnableCloseOnDrag,
                         duration == null ? 500 : duration,
                         anchorLeft != null && anchorLeft,
-                        anchorTop  != null && anchorTop,
+                        anchorTop != null && anchorTop,
                         result);
 
             } else if ("isPlatformViewsReady".equals(method)) {
@@ -405,7 +461,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
         int dy = startY == OverlayConstants.DEFAULT_XY ? -statusBarHeightPx() : startY;
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                (cfg.widthDp  == -1999 || cfg.widthDp  == -1) ? WindowManager.LayoutParams.MATCH_PARENT : dpToPx(cfg.widthDp),
+                (cfg.widthDp == -1999 || cfg.widthDp == -1) ? WindowManager.LayoutParams.MATCH_PARENT : dpToPx(cfg.widthDp),
                 (cfg.heightDp == -1999 || cfg.heightDp == -1) ? WindowManager.LayoutParams.MATCH_PARENT : dpToPx(cfg.heightDp),
                 0,
                 -statusBarHeightPx(),
@@ -494,16 +550,17 @@ public class OverlayService extends Service implements View.OnTouchListener {
         else if (p.y > maxY) p.y = maxY;
     }
 
-    // Keep this signature (with anchorLeft/anchorTop)
+    // This method now updates the enableCloseOnDrag setting when resizing
     private void resizeOverlayFor(
             String engineId,
             FlutterView view,
             int width,
             int height,
             boolean enableDrag,
+            boolean enableCloseOnDrag, // This now controls close functionality
             int durationMs,
-            boolean anchorLeft,   // true = keep RIGHT edge fixed (left grip)
-            boolean anchorTop,    // true = keep BOTTOM edge fixed (top grip)
+            boolean anchorLeft,
+            boolean anchorTop,
             MethodChannel.Result result
     ) {
         EngineConfig cfg = configs.get(engineId);
@@ -511,12 +568,14 @@ public class OverlayService extends Service implements View.OnTouchListener {
             if (result != null) result.success(false);
             return;
         }
+
         cfg.enableDrag = enableDrag;
+        cfg.enableCloseOnDrag = enableCloseOnDrag; // Update the config with the new setting
 
         final WindowManager.LayoutParams params = (WindowManager.LayoutParams) view.getLayoutParams();
 
         // Resolve targets (dp -> px)
-        final int targetW = (width  == -1999 || width  == -1) ? WindowManager.LayoutParams.MATCH_PARENT : dpToPx(width);
+        final int targetW = (width == -1999 || width == -1) ? WindowManager.LayoutParams.MATCH_PARENT : dpToPx(width);
         final int targetH = (height == -1999 || height == -1) ? WindowManager.LayoutParams.MATCH_PARENT : dpToPx(height);
 
         // Capture starting geometry
@@ -529,7 +588,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
         final int screenW = szWindow.x;
         final int screenH = szWindow.y;
         final int horiz = params.gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
-        final int vert  = params.gravity & Gravity.VERTICAL_GRAVITY_MASK;
+        final int vert = params.gravity & Gravity.VERTICAL_GRAVITY_MASK;
 
         if (horiz == Gravity.RIGHT) {
             startX = screenW - startW - startX;
@@ -546,7 +605,8 @@ public class OverlayService extends Service implements View.OnTouchListener {
         try {
             params.preferredRefreshRate = 90f;
             windowManager.updateViewLayout(view, params);
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
 
         final int baseX = startX;
         final int baseY = startY;
@@ -567,7 +627,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     ? targetH
                     : Math.round(startH + (targetH - startH) * t);
 
-            params.width  = w;
+            params.width = w;
             params.height = h;
 
             // Horizontal anchor:
@@ -587,7 +647,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
             }
 
             clampToScreen(params);         // you already have this
-            try { windowManager.updateViewLayout(view, params); } catch (Throwable ignored) {}
+            try {
+                windowManager.updateViewLayout(view, params);
+            } catch (Throwable ignored) {
+            }
         });
 
         view.post(animator::start);
@@ -611,8 +674,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
         try {
             if (mTrayTimerTask != null) mTrayTimerTask.cancel();
             if (mTrayAnimationTimer != null) mTrayAnimationTimer.cancel();
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
     }
+
     public static boolean moveOverlayAbsolute(String engineId, int x, int y) {
         if (instance != null && instance.views.containsKey(engineId)) {
             FlutterView v = instance.views.get(engineId);
@@ -628,7 +693,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 params.x = (x == -1999 || x == -1) ? -1 : instance.dpToPx(x);
                 params.y = instance.dpToPx(y);
                 instance.clampToScreen(params);
-                try { instance.windowManager.updateViewLayout(v, params); } catch (Throwable ignored) {}
+                try {
+                    instance.windowManager.updateViewLayout(v, params);
+                } catch (Throwable ignored) {
+                }
                 return true;
             }
         }
@@ -659,6 +727,42 @@ public class OverlayService extends Service implements View.OnTouchListener {
             }
         }
         return false;
+    }
+
+    // Helper method to close specific overlay
+    private void closeOverlayByEngineId(String engineId) {
+        if (windowManager != null && views.containsKey(engineId)) {
+            FlutterView v = views.get(engineId);
+            try {
+                windowManager.removeView(v);
+            } catch (Throwable ignored) {
+            }
+            try {
+                v.detachFromFlutterEngine();
+            } catch (Throwable ignored) {
+            }
+
+            // Clean up all associated resources
+            views.remove(engineId);
+            engines.remove(engineId);
+            channels.remove(engineId);
+            messengers.remove(engineId);
+            configs.remove(engineId);
+
+            // Hide close target
+            if (closeTargetHelper != null) {
+                closeTargetHelper.hideCloseTarget();
+                closeTargetShown = false;
+            }
+
+            Log.d("OverlayService", "Overlay closed: " + engineId);
+        }
+
+        // If no overlays left, stop the service
+        if (views.isEmpty()) {
+            isRunning = false;
+            stopSelf();
+        }
     }
 
 
@@ -727,14 +831,20 @@ public class OverlayService extends Service implements View.OnTouchListener {
     public boolean onTouch(View view, MotionEvent event) {
         FlutterView touched = null;
         for (FlutterView v : views.values()) {
-            if (v == view) { touched = v; break; }
+            if (v == view) {
+                touched = v;
+                break;
+            }
         }
         if (touched == null) return false;
 
         // Identify engineId for this view
         String currentId = null;
         for (Map.Entry<String, FlutterView> e : views.entrySet()) {
-            if (e.getValue() == touched) { currentId = e.getKey(); break; }
+            if (e.getValue() == touched) {
+                currentId = e.getKey();
+                break;
+            }
         }
         if (currentId == null) return false;
 
@@ -751,7 +861,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     final int vh = touched.getHeight();
 
                     final int horiz = p.gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
-                    final int vert  = p.gravity & Gravity.VERTICAL_GRAVITY_MASK;
+                    final int vert = p.gravity & Gravity.VERTICAL_GRAVITY_MASK;
 
                     switch (horiz) {
                         case Gravity.RIGHT:
@@ -783,6 +893,12 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     lastX = event.getRawX();
                     lastY = event.getRawY();
                     dragging = false;
+
+                    // Show close target when starting to drag (only if enabled for this overlay)
+                    if (cfg.enableCloseOnDrag && closeTargetHelper != null && !closeTargetShown) {
+                        closeTargetHelper.showCloseTarget();
+                        closeTargetShown = true;
+                    }
                     break;
                 }
 
@@ -799,11 +915,33 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     p.x += Math.round(dx);
                     p.y += Math.round(dy);
                     windowManager.updateViewLayout(touched, p);
+
+                    // Check if overlay is over close target (only if enabled)
+                    if (cfg.enableCloseOnDrag && closeTargetHelper != null && closeTargetShown) {
+                        if (closeTargetHelper.isOverlapping(p)) {
+                            closeTargetHelper.highlightCloseTarget();
+                        } else {
+                            closeTargetHelper.resetCloseTarget();
+                        }
+                    }
                     break;
                 }
 
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL: {
+                    // Check if overlay should be closed (only if enabled for this overlay)
+                    if (cfg.enableCloseOnDrag && closeTargetHelper != null && closeTargetShown && closeTargetHelper.isOverlapping(p)) {
+                        // Close this overlay
+                        closeOverlayByEngineId(currentId);
+                        return true;
+                    }
+
+                    // Hide close target after drag ends (only if it was shown)
+                    if (cfg.enableCloseOnDrag && closeTargetHelper != null && closeTargetShown) {
+                        closeTargetHelper.hideCloseTarget();
+                        closeTargetShown = false;
+                    }
+
                     lastYPosition = p.y;
                     if (!"none".equals(cfg.positionGravity)) {
                         windowManager.updateViewLayout(touched, p);
@@ -864,6 +1002,4 @@ public class OverlayService extends Service implements View.OnTouchListener {
             });
         }
     }
-
-
 }
