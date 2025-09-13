@@ -275,6 +275,18 @@ public class OverlayService extends Service implements View.OnTouchListener {
         return true;
     }
 
+    public static void closeAllExceptMain() {
+        if (instance == null) return;
+
+        // Collect IDs first to avoid concurrent modification
+        ArrayList<String> idsToClose = new ArrayList<>(instance.views.keySet());
+        for (String id : idsToClose) {
+            if (!OverlayConstants.MAIN_ENGINE_ID.equals(id)) {  // ✅ keep main
+                instance.closeOverlayByEngineId(id);
+            }
+        }
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.JELLY_BEAN_MR1)
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -295,25 +307,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
         int startY = intent.getIntExtra("startY", OverlayConstants.DEFAULT_XY);
         boolean isCloseWindow = intent.getBooleanExtra(INTENT_EXTRA_IS_CLOSE_WINDOW, false);
         if (isCloseWindow) {
-            if (windowManager != null && views.containsKey(engineId)) {
-                FlutterView v = views.get(engineId);
-                try {
-                    windowManager.removeView(v);
-                } catch (Throwable ignored) {
-                }
-                try {
-                    v.detachFromFlutterEngine();
-                } catch (Throwable ignored) {
-                }
-                views.remove(engineId);
-                // Remove engine/channel/messenger as well if desired
-                engines.remove(engineId);
-                channels.remove(engineId);
-                messengers.remove(engineId);
-                configs.remove(engineId); // ← remove config too
+            if (extraEngineId == null || extraEngineId.isEmpty()) {
+                extraEngineId = OverlayConstants.CACHED_TAG;
             }
-            // If no views left, consider stopping foreground
-            isRunning = !views.isEmpty();
+            closeOverlayByEngineId(extraEngineId);   // ✅ use proper cleanup
             return START_STICKY;
         }
 

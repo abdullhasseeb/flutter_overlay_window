@@ -11,7 +11,9 @@ final public class OverlayConstants {
     
     // NEW: Messenger tag for overlay -> main app communication
     static final String MAIN_APP_MESSENGER_TAG = "x-slayer/main_app_messenger";
-    
+
+    public static final String MAIN_ENGINE_ID = "main_engine";
+
     static final String CHANNEL_ID = "Overlay Channel";
     static final int NOTIFICATION_ID = 4579;
     static final int DEFAULT_XY = -6;

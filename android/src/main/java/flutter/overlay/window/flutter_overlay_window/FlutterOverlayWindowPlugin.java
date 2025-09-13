@@ -189,8 +189,7 @@ public class FlutterOverlayWindowPlugin implements
             return;
         } else if (call.method.equals("closeAllOverlays")) {
             if (OverlayService.isRunning) {
-                final Intent i = new Intent(context, OverlayService.class);
-                context.stopService(i);
+                OverlayService.closeAllExceptMain();  // ✅ close all except main
                 result.success(true);
             } else {
                 result.success(false);
