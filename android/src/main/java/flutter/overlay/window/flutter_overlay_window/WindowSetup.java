@@ -1,7 +1,10 @@
 package flutter.overlay.window.flutter_overlay_window;
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 
+=======
+>>>>>>> hamza_amjad
 =======
 >>>>>>> hamza_amjad
 import android.view.Gravity;
@@ -18,8 +21,11 @@ public abstract class WindowSetup {
     static int flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
     static int gravity = Gravity.CENTER;
 <<<<<<< HEAD
+<<<<<<< HEAD
     static BasicMessageChannel<Object> messenger = null;
 =======
+=======
+>>>>>>> hamza_amjad
 
     // Original messenger for sending FROM main app TO overlays
     static BasicMessageChannel<Object> messenger = null;
@@ -27,6 +33,9 @@ public abstract class WindowSetup {
     // NEW: Messenger for sending FROM overlays TO main app
     static BasicMessageChannel<Object> mainAppMessenger = null;
 
+<<<<<<< HEAD
+>>>>>>> hamza_amjad
+=======
 >>>>>>> hamza_amjad
     static String overlayTitle = "Overlay is activated";
     static String overlayContent = "Tap to edit settings or disable";
@@ -35,7 +44,10 @@ public abstract class WindowSetup {
     static boolean enableDrag = false;
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 
+=======
+>>>>>>> hamza_amjad
 =======
 >>>>>>> hamza_amjad
     static void setNotificationVisibility(String name) {
@@ -113,7 +125,10 @@ public abstract class WindowSetup {
             return;
         }
 <<<<<<< HEAD
+<<<<<<< HEAD
 
+=======
+>>>>>>> hamza_amjad
 =======
 >>>>>>> hamza_amjad
     }

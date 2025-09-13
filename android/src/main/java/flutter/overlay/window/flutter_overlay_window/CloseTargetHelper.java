@@ -1,4 +1,5 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
 package flutter.overlay.window.flutter_overlay_window;
 
 import android.animation.AnimatorSet;
@@ -177,6 +178,8 @@ public class CloseTargetHelper {
     }
 }
 =======
+=======
+>>>>>>> hamza_amjad
 package flutter.overlay.window.flutter_overlay_window;
 
 import android.animation.ObjectAnimator;
@@ -445,4 +448,7 @@ public class CloseTargetHelper {
         return (dx * dx + dy * dy) < (detectionRadius * detectionRadius);
     }
 }
+<<<<<<< HEAD
+>>>>>>> hamza_amjad
+=======
 >>>>>>> hamza_amjad

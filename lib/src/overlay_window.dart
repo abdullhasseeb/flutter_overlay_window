@@ -121,7 +121,10 @@ class FlutterOverlayWindow {
 
 
 
+<<<<<<< HEAD
 
+=======
+>>>>>>> hamza_amjad
   /// Open overLay content
   ///
   /// - Optional arguments:
@@ -354,7 +357,10 @@ class FlutterOverlayWindow {
       'engineId': engineId,
     });
     return ok ?? false;
+<<<<<<< HEAD
 
+=======
+>>>>>>> hamza_amjad
   }
 
   /// Dispose overlay stream
