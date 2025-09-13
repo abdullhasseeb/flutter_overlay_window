@@ -31,7 +31,6 @@ class FlutterOverlayWindow {
     await _channel.invokeMethod('registerMainApp');
   }
 
-
   /// Channel for sending messages FROM main app TO overlays
   static const BasicMessageChannel<dynamic> _messengerChannel =
   BasicMessageChannel('x-slayer/overlay_messenger', JSONMessageCodec());

@@ -275,11 +275,6 @@ public class OverlayService extends Service implements View.OnTouchListener {
         return true;
     }
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
->>>>>>> hamza_amjad
     public static void closeAllExceptMain() {
         if (instance == null) return;
 
@@ -292,10 +287,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
         }
     }
 
-<<<<<<< HEAD
->>>>>>> hamza_amjad
-=======
->>>>>>> hamza_amjad
+
     @RequiresApi(api = Build.VERSION_CODES.JELLY_BEAN_MR1)
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -316,38 +308,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
         int startY = intent.getIntExtra("startY", OverlayConstants.DEFAULT_XY);
         boolean isCloseWindow = intent.getBooleanExtra(INTENT_EXTRA_IS_CLOSE_WINDOW, false);
         if (isCloseWindow) {
-<<<<<<< HEAD
-<<<<<<< HEAD
-            if (windowManager != null && views.containsKey(engineId)) {
-                FlutterView v = views.get(engineId);
-                try {
-                    windowManager.removeView(v);
-                } catch (Throwable ignored) {
-                }
-                try {
-                    v.detachFromFlutterEngine();
-                } catch (Throwable ignored) {
-                }
-                views.remove(engineId);
-                // Remove engine/channel/messenger as well if desired
-                engines.remove(engineId);
-                channels.remove(engineId);
-                messengers.remove(engineId);
-                configs.remove(engineId); // ← remove config too
-            }
-            // If no views left, consider stopping foreground
-            isRunning = !views.isEmpty();
-=======
-=======
->>>>>>> hamza_amjad
             if (extraEngineId == null || extraEngineId.isEmpty()) {
                 extraEngineId = OverlayConstants.CACHED_TAG;
             }
             closeOverlayByEngineId(extraEngineId);   // ✅ use proper cleanup
-<<<<<<< HEAD
->>>>>>> hamza_amjad
-=======
->>>>>>> hamza_amjad
             return START_STICKY;
         }
 
@@ -482,11 +446,6 @@ public class OverlayService extends Service implements View.OnTouchListener {
             } else if ("isPlatformViewsReady".equals(method)) {
                 result.success(platformViewsReady);
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
->>>>>>> hamza_amjad
             } else if ("sendToMainApp".equals(method)) {
                 Object message = call.argument("message");
                 sendToMainApp(message);
@@ -506,22 +465,12 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 }
                 result.success(true);
 
-<<<<<<< HEAD
->>>>>>> hamza_amjad
-=======
->>>>>>> hamza_amjad
             } else {
                 result.notImplemented();
             }
         });
 
         overlayMessageChannel.setMessageHandler((message, reply) -> {
-<<<<<<< HEAD
-<<<<<<< HEAD
-            WindowSetup.messenger.send(message); // fan-out if you need
-=======
-=======
->>>>>>> hamza_amjad
             // Handle messages from THIS overlay
             Log.d("OverlayService", "Overlay " + engineId + " received message: " + message);
 
@@ -532,10 +481,6 @@ public class OverlayService extends Service implements View.OnTouchListener {
             // WindowSetup.messenger.send(message);
 
             reply.reply(true); // Acknowledge receipt
-<<<<<<< HEAD
->>>>>>> hamza_amjad
-=======
->>>>>>> hamza_amjad
         });
 
         int dx = startX == OverlayConstants.DEFAULT_XY ? 0 : startX;
@@ -814,23 +759,6 @@ public class OverlayService extends Service implements View.OnTouchListener {
     private void closeOverlayByEngineId(String engineId) {
         if (windowManager != null && views.containsKey(engineId)) {
             FlutterView v = views.get(engineId);
-<<<<<<< HEAD
-<<<<<<< HEAD
-            try {
-                windowManager.removeView(v);
-            } catch (Throwable ignored) {
-            }
-            try {
-                v.detachFromFlutterEngine();
-            } catch (Throwable ignored) {
-            }
-
-            // Clean up all associated resources
-            views.remove(engineId);
-            engines.remove(engineId);
-=======
-=======
->>>>>>> hamza_amjad
             FlutterEngine eng = engines.get(engineId);
             try {windowManager.removeView(v);} catch (Throwable ignored) {}
             try {v.detachFromFlutterEngine();} catch (Throwable ignored) {}
@@ -838,19 +766,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
             // Clean up all associated resources
             views.remove(engineId);
             //engines.remove(engineId);
-<<<<<<< HEAD
->>>>>>> hamza_amjad
-=======
->>>>>>> hamza_amjad
             channels.remove(engineId);
             messengers.remove(engineId);
             configs.remove(engineId);
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
->>>>>>> hamza_amjad
             try { FlutterEngineCache.getInstance().remove(engineId); } catch (Throwable ignore) {}
 
             // 4) Destroy engine (now that it’s detached and we still have the ref)
@@ -861,10 +780,6 @@ public class OverlayService extends Service implements View.OnTouchListener {
             // Finally remove from engines map
             engines.remove(engineId);
 
-<<<<<<< HEAD
->>>>>>> hamza_amjad
-=======
->>>>>>> hamza_amjad
             // Hide close target
             if (closeTargetHelper != null) {
                 closeTargetHelper.hideCloseTarget();
@@ -874,16 +789,6 @@ public class OverlayService extends Service implements View.OnTouchListener {
             Log.d("OverlayService", "Overlay closed: " + engineId);
         }
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-
-
->>>>>>> hamza_amjad
-=======
-
-
->>>>>>> hamza_amjad
         // If no overlays left, stop the service
         if (views.isEmpty()) {
             isRunning = false;
@@ -1128,12 +1033,6 @@ public class OverlayService extends Service implements View.OnTouchListener {
             });
         }
     }
-<<<<<<< HEAD
-<<<<<<< HEAD
-}
-=======
-=======
->>>>>>> hamza_amjad
 
     // NEW: Method to send messages FROM overlays TO main app
     public static void sendToMainApp(Object message) {
@@ -1175,7 +1074,3 @@ public class OverlayService extends Service implements View.OnTouchListener {
         sendToAll(message); // Calls existing method
     }
 }
-<<<<<<< HEAD
->>>>>>> hamza_amjad
-=======
->>>>>>> hamza_amjad
