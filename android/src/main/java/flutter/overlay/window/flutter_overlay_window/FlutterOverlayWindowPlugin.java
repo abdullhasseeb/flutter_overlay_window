@@ -38,6 +38,11 @@ public class FlutterOverlayWindowPlugin implements
         FlutterPlugin, ActivityAware, BasicMessageChannel.MessageHandler, MethodCallHandler,
         PluginRegistry.ActivityResultListener {
 
+    // At class level:
+    private Result pendingAdResult;
+    private android.content.BroadcastReceiver adReceiver;
+    private String adAction; // action string we’ll listen for
+
     final int REQUEST_CODE_FOR_OVERLAY_PERMISSION = 1248;
     private MethodChannel channel;
     private Context context;
@@ -64,6 +69,29 @@ public class FlutterOverlayWindowPlugin implements
         // NEW: Main app messenger for receiving FROM overlays
         mainAppMessenger = new BasicMessageChannel<>(flutterPluginBinding.getBinaryMessenger(),
                 OverlayConstants.MAIN_APP_MESSENGER_TAG, JSONMessageCodec.INSTANCE);
+
+        // --- Register broadcast receiver for ad events ---
+        adAction = context.getPackageName() + ".AD_EVENT";
+        adReceiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context ctx, Intent intent) {
+                if (intent == null) return;
+                if (!adAction.equals(intent.getAction())) return;
+
+                String status = intent.getStringExtra("status");
+                boolean closed = "closed".equals(status);
+                if (pendingAdResult != null) {
+                    pendingAdResult.success(closed); // complete Dart future with true if closed
+                    pendingAdResult = null;
+                }
+            }
+        };
+        android.content.IntentFilter filter = new android.content.IntentFilter(adAction);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(adReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            context.registerReceiver(adReceiver, filter);
+        }
+
         mainAppMessenger.setMessageHandler((message, reply) -> {
             Log.d("OverlayPlugin", "Main app received message: " + String.valueOf(message));
             reply.reply(true);
@@ -81,6 +109,43 @@ public class FlutterOverlayWindowPlugin implements
 
             if (call.method.equals("checkPermission")) {
                 result.success(checkOverlayPermission());
+            }
+
+            // Check if is in background or not
+            else if (call.method.equals("isAppInForeground")) {
+                boolean fg = false;
+                try {
+                    // Try com.meni.bubble_app.App or whatever your applicationId is at runtime
+                    String appClass = context.getPackageName() + ".App";
+                    Class<?> cls = Class.forName(appClass);
+                    java.lang.reflect.Field field = cls.getField("isInForeground");
+                    fg = field.getBoolean(null);
+                } catch (Throwable t) {
+                    // keep false
+                }
+                result.success(fg);
+            }
+            // Start Ad Activity While app in background
+            else if (call.method.equals("startAdActivity")) {
+                // If one is in-flight, fail fast (or you could queue)
+                if (pendingAdResult != null) {
+                    result.error("AD_IN_PROGRESS", "An ad request is already in progress", null);
+                    return;
+                }
+                String adUnitId = call.argument("adUnitId");
+                try{
+                    String fqcn = context.getPackageName() + ".ad.AdHostActivity";
+                    Class<?> adCls = Class.forName(fqcn);
+                    Intent i = new Intent(context, adCls);
+                    i.putExtra("adUnitId", adUnitId);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    context.startActivity(i);
+                    // DO NOT call result.success yet – wait for the broadcast
+                    pendingAdResult = result;
+
+                }catch(Throwable t){
+                    result.error("NO_AD_ACTIVITY", "AdHostActivity not found in host app", null);
+                }
             }
             // Register Main App Once at startup
             else if (call.method.equals("registerMainApp")) {
@@ -104,6 +169,18 @@ public class FlutterOverlayWindowPlugin implements
                     result.error("PERMISSION", "overlay permission is not enabled", null);
                     return;
                 }
+
+                String engineId = call.argument("engineId");
+                if (engineId == null || engineId.isEmpty()) {
+                    engineId = OverlayConstants.CACHED_TAG;
+                }
+
+                // 🔒 Prevent duplicate overlays right here
+                if (OverlayService.hasOverlay(engineId)) {
+                    Log.d("OverlayPlugin", "showOverlay skipped; already active: " + engineId);
+                    result.success(null);
+                    return;
+                }
                 Integer height = call.argument("height");
                 Integer width = call.argument("width");
                 String alignment = call.argument("alignment");
@@ -118,7 +195,6 @@ public class FlutterOverlayWindowPlugin implements
                 int startY = startPosition != null ? startPosition.getOrDefault("y", OverlayConstants.DEFAULT_XY) : OverlayConstants.DEFAULT_XY;
 
                 String entrypoint = call.argument("entrypoint");
-                String engineId = call.argument("engineId");
                 String initialRoute = call.argument("initialRoute");
                 java.util.List<String> dartArgs = call.argument("dartArgs");
 
@@ -148,6 +224,8 @@ public class FlutterOverlayWindowPlugin implements
                     intent.putStringArrayListExtra("dartArgs", new java.util.ArrayList<>(dartArgs));
 
                 context.startService(intent);
+
+                Log.d("OverlayPlugin", "======--: Initialized: " + engineId);
                 result.success(null);
 
             } else if (call.method.equals("sendMessageToOverlays")) {
@@ -269,6 +347,11 @@ public class FlutterOverlayWindowPlugin implements
         }
         if (WindowSetup.mainAppMessenger != null) {
             WindowSetup.mainAppMessenger.setMessageHandler(null);
+        }
+
+        if (adReceiver != null) {
+            try { context.unregisterReceiver(adReceiver); } catch (Throwable ignored) {}
+            adReceiver = null;
         }
     }
 

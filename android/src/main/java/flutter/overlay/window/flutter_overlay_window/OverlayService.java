@@ -395,6 +395,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
 
         if (views.containsKey(engineId)) {
             // Already showing this engineId; just return START_STICKY (no duplicate view)
+            Log.d("OverlayService", "onStartCommand: view already exists for " + engineId);
             return START_STICKY;
         }
         FlutterSurfaceView surface = new FlutterSurfaceView(getApplicationContext(), true);

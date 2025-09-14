@@ -370,4 +370,15 @@ class FlutterOverlayWindow {
     return ok ?? false;
   }
 
+  /// Start ads in another activity while app in background
+  static Future<bool> startAdActivity({required String adUnitId}) async {
+    final ok = await _channel.invokeMethod('startAdActivity', {
+      'adUnitId': adUnitId,
+    });
+    return (ok == true);
+  }
+
+  /// Check if app is in background or not
+  static Future<bool> isForeground() async => await _channel.invokeMethod<bool>('isAppInForeground') ?? false;
+
 }
